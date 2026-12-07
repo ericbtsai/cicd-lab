@@ -1,0 +1,47 @@
+# Module 7 reference. Copy to .github/workflows/evals.yml
+# Runs the triage evals when the prompt, cases or eval code change, and fails the PR
+# if the pass rate drops below EVAL_THRESHOLD. Results show on the run's summary page.
+name: Evals
+
+on:
+  pull_request:
+    paths: ["evals/**", "package.json", "package-lock.json"]
+  workflow_dispatch:
+    inputs:
+      trials:
+        description: "Times to run each case (more trials = better read on flakiness)"
+        default: "1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evals:
+    # Secrets aren't available to fork PRs anyway; skip cleanly instead of failing.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Run evals
+        run: npm run evals
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EVAL_TRIALS: ${{ inputs.trials || '1' }}
+          EVAL_THRESHOLD: "0.8"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: eval-results
+          path: evals/results.json

@@ -1,0 +1,44 @@
+# Module 5 reference. Copy to .github/workflows/claude-review.yml
+# Claude reviews every PR you open or push to and leaves comments.
+# Auth: run /install-github-app inside Claude Code, which installs the Claude GitHub App and
+# adds the secret for you. If you use a Claude subscription token instead of an API key,
+# swap anthropic_api_key for: claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+name: Claude review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+
+jobs:
+  review:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request for a small TypeScript todo API. Focus on:
+            - bugs and missing edge cases
+            - missing or weakened tests
+            - security: input validation, secrets, logging of sensitive data
+            - changes to .github/workflows (call these out loudly)
+
+            The PR branch is already checked out. Use `gh pr diff` to see the change.
+            Post one summary comment with `gh pr comment`, and inline comments with
+            mcp__github_inline_comment__create_inline_comment (confirmed: true) for specific lines.
+            If the PR looks good, say so in one line. Don't pad the review.
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"

@@ -1,0 +1,7 @@
+# Module 6 reference. Copy to .github/CODEOWNERS and replace YOUR-USERNAME.
+# With "Require review from Code Owners" on in your main-branch ruleset, nothing that
+# touches these paths can merge without your approval, whoever (or whatever) opened the PR.
+/.github/        @YOUR-USERNAME
+/package.json    @YOUR-USERNAME
+/package-lock.json @YOUR-USERNAME
+/evals/          @YOUR-USERNAME

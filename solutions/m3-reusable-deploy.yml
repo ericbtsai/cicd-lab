@@ -1,0 +1,58 @@
+# Module 3 reference. Copy to .github/workflows/reusable-deploy.yml
+# "Deploy" here = pull the image, run it, smoke-test it, and record the release in S3
+# using short-lived AWS credentials from OIDC. Swap the run step for a real host later.
+name: Reusable deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+  id-token: write   # lets the job ask GitHub for an OIDC token
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ inputs.environment }}
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}:${{ inputs.tag }}
+    steps:
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Start the release
+        run: |
+          docker run -d --name app -p 3000:3000 -e APP_VERSION=${{ inputs.tag }} "$IMAGE"
+          for i in $(seq 1 20); do curl -fs localhost:3000/health && break; sleep 1; done
+
+      - name: Smoke test
+        run: |
+          curl -fs localhost:3000/health | tee health.json
+          grep -q '"status":"ok"' health.json
+          curl -fs -X POST localhost:3000/todos -d '{"title":"smoke"}' | grep -q smoke
+
+      - name: Get short-lived AWS credentials (no stored keys)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Record the release
+        run: |
+          aws sts get-caller-identity
+          printf '{"env":"%s","tag":"%s","run":"%s","at":"%s"}\n' \
+            "${{ inputs.environment }}" "${{ inputs.tag }}" "${{ github.run_id }}" "$(date -u +%FT%TZ)" > release.json
+          aws s3 cp release.json "s3://${{ vars.DEPLOY_BUCKET }}/${{ inputs.environment }}/current.json"
+          aws s3 cp release.json "s3://${{ vars.DEPLOY_BUCKET }}/${{ inputs.environment }}/history/${{ github.run_id }}.json"

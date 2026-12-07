@@ -1,0 +1,59 @@
+# Module 5 reference. Copy to .github/workflows/claude-fix-ci.yml
+# When CI fails on a PR branch, Claude reads the failed logs, fixes the code on a new
+# branch, and opens a PR into the broken branch for you to review. It never merges.
+name: Claude fix CI
+
+on:
+  # workflow_run runs with this repo's secrets, which is why zizmor flags it. Acceptable here
+  # because the job only runs for same-repo branches (see the if: below), never fork code.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+  id-token: write
+
+jobs:
+  fix:
+    # Only failed PR runs from this repo (never forks), and never on Claude's own fix branches,
+    # so a bad fix can't trigger an endless loop of fixes.
+    if: |
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      !startsWith(github.event.workflow_run.head_branch, 'claude/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          additional_permissions: |
+            actions: read
+          prompt: |
+            CI failed. Run id: ${{ github.event.workflow_run.id }}
+            Broken branch: ${{ github.event.workflow_run.head_branch }}
+
+            1. Read the failure with `gh run view ${{ github.event.workflow_run.id }} --log-failed`.
+            2. Find the root cause. Fix the application code. Only change a test if the test
+               itself is wrong, and say why in the PR.
+            3. Run `npm run lint`, `npm run typecheck` and `npm test` until they pass.
+            4. Commit to a new branch named claude/fix-ci-${{ github.event.workflow_run.id }}
+               and open a PR into the broken branch with `gh pr create`. In the PR body:
+               the failing check, the root cause, and what you changed.
+            Never edit files under .github/. Never push to the broken branch directly.
+          claude_args: |
+            --max-turns 40
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(gh run view:*),Bash(npm ci),Bash(npm test),Bash(npm run lint),Bash(npm run typecheck),Bash(git checkout:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git status),Bash(git diff:*),Bash(gh pr create:*)"

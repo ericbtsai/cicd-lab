@@ -1,0 +1,26 @@
+# Module 2 reference. Copy to .github/workflows/reusable-test.yml
+name: Reusable test
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (node ${{ inputs.node-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
