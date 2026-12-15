@@ -26,7 +26,7 @@ export class TodoStore {
     if (typeof rawTitle !== "string") {
       throw new ValidationError("title must be a string");
     }
-    const title = rawTitle.trim();
+    const title = rawTitle;
     if (title.length === 0) {
       throw new ValidationError("title must not be empty");
     }
