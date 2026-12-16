@@ -5,7 +5,25 @@ on:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Run lint
+        run: npm run lint
+      - name: Check TypeScript types
+        run: npm run typecheck
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -15,14 +33,22 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      # Your turn: install with npm ci, then lint, typecheck, test, build. ci and test are built-in commands the others are not
       - name: Install dependencies
         run: npm ci
-      - name: Run lint
-        run: npm run lint
-      - name: Check TypeScript types
-        run: npm run typecheck
       - name: Run tests
-        run: npm test   
+        run: npm test     
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [lint, test]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
       - name: Build the application
-        run: npm run build     
+        run: npm run build
+# ci and test are built-in commands the others are not
