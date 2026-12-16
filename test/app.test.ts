@@ -19,7 +19,7 @@ afterEach(async () => {
 describe("HTTP API", () => {
   it("GET /health reports ok", async () => {
     const res = await fetch(`${base}/health`);
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ status: "ok" });
   });
 
